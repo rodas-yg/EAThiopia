@@ -4,7 +4,7 @@ import { CalorieTracker } from "./components/CalorieTracker";
 import { MealLogger, MealEntry } from "./components/MealLogger";
 import { EthiopianFoodDatabase } from "./components/EthiopianFoodDatabase";
 import { MealSuggestions } from "./components/MealSuggestions";
-import { Onboarding, OnboardingData } from "./components/Onboarding";
+import { Onboarding } from "./components/Onboarding";
 import { AuthPage } from "./components/AuthPage";
 import { Statistics } from "./components/Statistics";
 import { FoodWithRecipe, FoodDetailsModal } from "./components/FoodDetailsModal"; 
@@ -17,11 +17,8 @@ import { Label } from "./components/ui/label";
 import { TibebPattern } from "./components/TibebPattern";
 import { Toaster, toast } from 'sonner';
 
-// --- CONFIGURATION ---
 const GOOGLE_CLIENT_ID = "905920031102-dh2ss3maqm4k4jt1fbjaobcej56c08eq.apps.googleusercontent.com";
-
-// This selects the Render Backend URL in production, or Localhost in development
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+const API_URL = (import.meta as any).env?.VITE_API_URL || "http://127.0.0.1:5000";
 
 type AppState = "auth" | "onboarding" | "app";
 type Page = "home" | "statistics";
@@ -30,42 +27,37 @@ export default function App() {
   const [appState, setAppState] = useState<AppState>("auth");
   const [currentPage, setCurrentPage] = useState<Page>("home");
   const [loading, setLoading] = useState(true);
-  
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState("User");
   const [userPicture, setUserPicture] = useState<string | null>(null);
-
   const [calorieTarget, setCalorieTarget] = useState(2000);
   const [meals, setMeals] = useState<MealEntry[]>([]);
-  
   const [sidebarSearchResults, setSidebarSearchResults] = useState<FoodWithRecipe[]>([]);
   const [selectedFood, setSelectedFood] = useState<FoodWithRecipe | null>(null); 
-
   const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
   const [newWeight, setNewWeight] = useState("");
 
   useEffect(() => {
     const initApp = async () => {
       const storedUserId = localStorage.getItem('user_id');
-      
       if (!storedUserId || storedUserId === "undefined") {
         setLoading(false);
-        return; // Stay on auth page
+        return;
       }
 
       setUserId(storedUserId);
       const storedName = localStorage.getItem('username');
       const storedPic = localStorage.getItem('user_picture');
-      
       if (storedName) setUserName(storedName);
       if (storedPic) setUserPicture(storedPic);
 
       try {
+        await fetchMeals(storedUserId);
+
         const res = await fetch(`${API_URL}/api/user/${storedUserId}/stats/latest`);
         if (res.ok) {
             const data = await res.json();
             if (data.calorie_target) setCalorieTarget(data.calorie_target);
-            await fetchMeals(storedUserId);
             setAppState("app");
         } else if (res.status === 404) {
             const userRes = await fetch(`${API_URL}/api/user/${storedUserId}`);
@@ -75,12 +67,10 @@ export default function App() {
             setAppState("auth");
         }
       } catch (err) {
-        console.error("Init Error:", err);
         setAppState("auth");
       }
       setLoading(false);
     };
-
     initApp();
   }, []);
 
@@ -94,7 +84,7 @@ export default function App() {
             foodName: m.meal_name,
             calories: m.calories,
             servings: 1, 
-            timestamp: new Date(m.date),
+            timestamp: new Date(m.date), // Convert UTC string to Local Date
             protein: m.protein,
             carbs: m.carbs,
             fats: m.fats
@@ -103,64 +93,20 @@ export default function App() {
     } catch (err) { console.error(err); }
   };
 
-  const handleAuth = () => window.location.reload();
-  
-  const handleOnboardingComplete = (data: OnboardingData) => {
-    setUserName(data.name);
-    setCalorieTarget(data.calorieTarget);
-    setAppState('app');
-  };
-
-  const handleLogout = () => {
-    localStorage.clear();
-    setUserId(null);
-    setAppState('auth');
-  };
-
-  const handleAddMeal = async (meal: Omit<MealEntry, 'id' | 'timestamp'>) => {
-    const tempId = "temp-" + Date.now();
-    const newMeal: MealEntry = { ...meal, id: tempId, timestamp: new Date(), protein: meal.protein||0, carbs: meal.carbs||0, fats: meal.fats||0 };
-    setMeals(prev => [...prev, newMeal]);
-
-    if(userId) {
-        try {
-            // --- UPDATED URL ---
-            const res = await fetch(`${API_URL}/api/user/${userId}/meal-log`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    food_name: meal.foodName, calories: meal.calories, amount: meal.servings,
-                    protein: meal.protein||0, carbs: meal.carbs||0, fats: meal.fats||0
-                })
-            });
-            if (res.ok) {
-                const data = await res.json();
-                toast.success("Meal logged!");
-                if (data.id) setMeals(prev => prev.map(m => m.id === tempId ? { ...m, id: data.id } : m));
-            } else {
-                toast.error("Failed to save.");
-                setMeals(prev => prev.filter(m => m.id !== tempId));
-            }
-        } catch (err) {
-            toast.error("Connection error.");
-            setMeals(prev => prev.filter(m => m.id !== tempId));
-        }
-    }
-  };
-
   const handleApiSearch = async (query: string) => {
     if (!userId || !query.trim()) return;
     try {
         const toastId = toast.loading(`Searching for "${query}"...`);
-        // --- UPDATED URL ---
         const res = await fetch(`${API_URL}/api/food/search/${query}/${userId}`);
         
         if (res.ok) {
             const data = await res.json();
             toast.dismiss(toastId);
-            toast.success(`Found: ${data.meal_name}`);
+            toast.success(`Found and logged: ${data.meal_name}`);
             
-            const recipeData = data.recipe || data.instructions || "";
+            // Sync with backend as search automatically logs a meal
+            await fetchMeals(userId);
+
             const newResult: FoodWithRecipe = {
                 name: data.meal_name,
                 calories: data.calories,
@@ -169,10 +115,9 @@ export default function App() {
                 fat: data.fats,
                 description: data.description || "Search Result",
                 image: data.image,
-                recipe: recipeData, 
+                recipe: data.recipe || data.instructions || "", 
                 ingredients: data.ingredients
             };
-
             setSidebarSearchResults(prev => [newResult, ...prev]);
         } else {
             toast.dismiss(toastId);
@@ -181,10 +126,34 @@ export default function App() {
     } catch (e) { toast.error("Search failed."); }
   };
 
+  const handleAddMeal = async (meal: Omit<MealEntry, 'id' | 'timestamp'>) => {
+    if(!userId) return;
+    try {
+        const res = await fetch(`${API_URL}/api/user/${userId}/meal-log`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                food_name: meal.foodName, calories: meal.calories, amount: meal.servings,
+                protein: meal.protein||0, carbs: meal.carbs||0, fats: meal.fats||0
+            })
+        });
+        if (res.ok) {
+            toast.success("Meal logged!");
+            await fetchMeals(userId); // Refresh from source of truth
+        }
+    } catch (err) { toast.error("Connection error."); }
+  };
+
   const handleRemoveMeal = async (id: string | number) => {
-    setMeals(meals.filter(meal => meal.id !== id));
-    // --- UPDATED URL ---
-    if (userId) await fetch(`${API_URL}/api/user/${userId}/meal-log/${id}`, { method: 'DELETE' });
+    if (!userId) return;
+    const res = await fetch(`${API_URL}/api/user/${userId}/meal-log/${id}`, { method: 'DELETE' });
+    if (res.ok) await fetchMeals(userId);
+  };
+
+  const handleLogout = () => {
+    localStorage.clear();
+    setUserId(null);
+    setAppState('auth');
   };
 
   const handleAddFromDatabase = (food: FoodWithRecipe) => {
@@ -197,24 +166,27 @@ export default function App() {
 
   const handleUpdateWeight = async () => {
     if(!userId || !newWeight) return;
-    try {
-        // --- UPDATED URL ---
-        const res = await fetch(`${API_URL}/api/user/${userId}/weight`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ weight: parseFloat(newWeight) })
-        });
-        if(res.ok) {
-            const data = await res.json();
-            toast.success(`Weight updated! New Target: ${data.new_target} kcal`);
-            setCalorieTarget(data.new_target); 
-            setIsWeightModalOpen(false);
-            setNewWeight("");
-        }
-    } catch(e) { toast.error("Failed to update weight"); }
+    const res = await fetch(`${API_URL}/api/user/${userId}/weight`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ weight: parseFloat(newWeight) })
+    });
+    if(res.ok) {
+        const data = await res.json();
+        setCalorieTarget(data.new_target); 
+        setIsWeightModalOpen(false);
+        setNewWeight("");
+    }
   };
 
-  const consumed = meals.reduce((acc, m) => acc + (m.calories * m.servings), 0);
+  // --- LOGIC FIX: Filter for Today's meals ONLY ---
+  const todayMeals = meals.filter(meal => {
+    const today = new Date();
+    const mealDate = new Date(meal.timestamp);
+    return mealDate.toDateString() === today.toDateString();
+  });
+
+  const consumed = todayMeals.reduce((acc, m) => acc + (m.calories * m.servings), 0);
 
   return (
     <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
@@ -223,83 +195,60 @@ export default function App() {
             <div className="fixed inset-0 opacity-15 pointer-events-none z-0">
                 <TibebPattern className="w-full h-full text-[#8b5a3c]" variant="subtle" />
             </div>
-
             <div className="relative z-10">
                 {loading ? (
                     <div className="h-screen flex items-center justify-center">
                         <Loader2 className="animate-spin w-10 h-10 text-[#8b5a3c]" />
                     </div>
                 ) : appState === "auth" ? (
-                    <AuthPage onAuth={handleAuth} />
+                    <AuthPage onAuth={() => window.location.reload()} />
                 ) : appState === "onboarding" ? (
-                    <Onboarding onComplete={handleOnboardingComplete} />
+                    <Onboarding onComplete={(d) => { setUserName(d.name); setCalorieTarget(d.calorieTarget); setAppState('app'); }} />
                 ) : (
                     <div>
                         <FoodDetailsModal food={selectedFood} isOpen={!!selectedFood} onClose={() => setSelectedFood(null)} onAddFood={handleAddFromDatabase} />
-
                         <Dialog open={isWeightModalOpen} onOpenChange={setIsWeightModalOpen}>
                             <DialogContent className="bg-white">
                                 <DialogHeader>
                                     <DialogTitle>Update Weight</DialogTitle>
-                                    <DialogDescription>Enter your current weight. We will adjust your calorie goals automatically.</DialogDescription>
+                                    <DialogDescription>Enter your current weight to adjust goals.</DialogDescription>
                                 </DialogHeader>
                                 <div className="space-y-4">
                                     <div className="space-y-2">
                                         <Label>Current Weight (kg)</Label>
                                         <Input type="number" value={newWeight} onChange={(e) => setNewWeight(e.target.value)} />
                                     </div>
-                                    <Button onClick={handleUpdateWeight} className="w-full bg-[#8b5a3c]">Update & Recalculate</Button>
+                                    <Button onClick={handleUpdateWeight} className="w-full bg-[#8b5a3c]">Update</Button>
                                 </div>
                             </DialogContent>
                         </Dialog>
-
                         <div className="bg-white/80 backdrop-blur-sm border-b border-[#8b5a3c]/20 sticky top-0 z-50">
                             <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
                                 <div className="flex items-center gap-3">
-                                    {userPicture ? (
-                                        <img src={userPicture} alt="Profile" className="w-10 h-10 rounded-xl object-cover border-2 border-[#8b5a3c]" />
-                                    ) : (
-                                        <div className="w-10 h-10 bg-[#8b5a3c] rounded-xl flex items-center justify-center text-white">
-                                            <Utensils className="w-6 h-6" />
-                                        </div>
-                                    )}
-                                    <div>
-                                        <h1 className="text-xl font-bold text-[#2d2520]">EAThiopia</h1>
-                                        <p className="text-xs text-[#786f66]">Welcome, {userName}</p>
-                                    </div>
+                                    {userPicture ? <img src={userPicture} className="w-10 h-10 rounded-xl object-cover border-2 border-[#8b5a3c]" /> : <div className="w-10 h-10 bg-[#8b5a3c] rounded-xl flex items-center justify-center text-white"><Utensils className="w-6 h-6" /></div>}
+                                    <div><h1 className="text-xl font-bold text-[#2d2520]">EAThiopia</h1><p className="text-xs text-[#786f66]">Welcome, {userName}</p></div>
                                 </div>
-                                
                                 <div className="flex gap-2">
-                                    <Button variant={currentPage === "home" ? "default" : "ghost"} onClick={() => setCurrentPage("home")} className={currentPage === "home" ? "bg-[#8b5a3c] hover:bg-[#6b4423]" : ""}>
-                                        <Home className="w-4 h-4 mr-2" /> Home
-                                    </Button>
-                                    <Button variant={currentPage === "statistics" ? "default" : "ghost"} onClick={() => setCurrentPage("statistics")} className={currentPage === "statistics" ? "bg-[#8b5a3c] hover:bg-[#6b4423]" : ""}>
-                                        <BarChart3 className="w-4 h-4 mr-2" /> Statistics
-                                    </Button>
-                                    <Button variant="ghost" onClick={() => setIsWeightModalOpen(true)} title="Update Weight">
-                                        <Scale className="w-4 h-4" />
-                                    </Button>
+                                    <Button variant={currentPage === "home" ? "default" : "ghost"} onClick={() => setCurrentPage("home")} className={currentPage === "home" ? "bg-[#8b5a3c]" : ""}><Home className="w-4 h-4 mr-2" /> Home</Button>
+                                    <Button variant={currentPage === "statistics" ? "default" : "ghost"} onClick={() => setCurrentPage("statistics")} className={currentPage === "statistics" ? "bg-[#8b5a3c]" : ""}><BarChart3 className="w-4 h-4 mr-2" /> Stats</Button>
+                                    <Button variant="ghost" onClick={() => setIsWeightModalOpen(true)}><Scale className="w-4 h-4" /></Button>
                                     <Button variant="ghost" onClick={() => { if(confirm("Log out?")) handleLogout(); }}><LogOut className="w-4 h-4" /></Button>
                                 </div>
                             </div>
                         </div>
-
                         <div className="max-w-7xl mx-auto px-4 py-8 relative z-10">
                             {currentPage === "home" ? (
                                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                                <div className="lg:col-span-2 space-y-6">
-                                    <CalorieTracker consumed={consumed} target={calorieTarget} remaining={calorieTarget - consumed} />
-                                    <MealLogger meals={meals} onAddMeal={handleAddMeal} onRemoveMeal={handleRemoveMeal} />
-                                    <MealSuggestions remainingCalories={calorieTarget - consumed} consumedCalories={consumed} onAddSuggestion={handleAddFromDatabase} userId={userId || ""} />
+                                    <div className="lg:col-span-2 space-y-6">
+                                        <CalorieTracker consumed={consumed} target={calorieTarget} remaining={calorieTarget - consumed} />
+                                        <MealLogger meals={meals} onAddMeal={handleAddMeal} onRemoveMeal={handleRemoveMeal} />
+                                        <MealSuggestions remainingCalories={calorieTarget - consumed} consumedCalories={consumed} onAddSuggestion={handleAddFromDatabase} userId={userId || ""} />
+                                    </div>
+                                    <div className="lg:col-span-1 h-full min-h-[500px]">
+                                        <EthiopianFoodDatabase onAddFood={handleAddFromDatabase} onViewRecipe={(f) => setSelectedFood(f)} onApiSearch={handleApiSearch} searchResults={sidebarSearchResults} />
+                                    </div>
                                 </div>
-                                
-                                <div className="lg:col-span-1 h-full min-h-[500px]">
-                                    <EthiopianFoodDatabase onAddFood={handleAddFromDatabase} onViewRecipe={(food) => setSelectedFood(food)} onApiSearch={handleApiSearch} searchResults={sidebarSearchResults} />
-                                </div>
-                                </div>
-                            ) : (
-                                <Statistics meals={meals} calorieTarget={calorieTarget} />
-                            )}
+                            ) : <Statistics meals={meals} calorieTarget={calorieTarget} />}
                         </div>
                     </div>
                 )}

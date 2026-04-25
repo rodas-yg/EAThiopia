@@ -34,8 +34,9 @@ class PandasAnalysis:
         
         self.meals_df = pd.DataFrame(data)
         
-        self.meals_df['date'] = pd.to_datetime(self.meals_df['date'])
-        self.meals_df['date_only'] = self.meals_df['date'].dt.normalize()
+        self.meals_df['date'] = pd.to_datetime(self.meals_df['date'], utc=True)
+        self.meals_df['date_naive'] = self.meals_df['date'].dt.tz_localize(None)
+        self.meals_df['date_only'] = self.meals_df['date_naive'].dt.normalize()
         
 
     def fetch_user_stats(self):
@@ -55,8 +56,9 @@ class PandasAnalysis:
         
         self.stats_df = pd.DataFrame(data)
         
-        self.stats_df['date'] = pd.to_datetime(self.stats_df['date'])
-        self.stats_df['date_only'] = self.stats_df['date'].dt.normalize()
+        self.stats_df['date'] = pd.to_datetime(self.stats_df['date'], utc=True)
+        self.stats_df['date_naive'] = self.stats_df['date'].dt.tz_localize(None)
+        self.stats_df['date_only'] = self.stats_df['date_naive'].dt.normalize()
         
     
     def join_dfs(self):
@@ -99,15 +101,17 @@ class PandasAnalysis:
         todays_macros = [0, 0, 0] 
         
         if not self.meals_df.empty:
-            today = pd.Timestamp.now().normalize()
-            today_df = self.meals_df[self.meals_df['date_only'] == today]
+            now_utc = pd.Timestamp.utcnow().replace(tzinfo=None)
+            cutoff_time = now_utc - pd.Timedelta(hours=24)
             
-            if not today_df.empty:
-                todays_meals = today_df['meal_name'].tolist()
+            recent_df = self.meals_df[self.meals_df['date_naive'] >= cutoff_time]
+            
+            if not recent_df.empty:
+                todays_meals = recent_df['meal_name'].tolist()
                 todays_macros = [
-                    round(today_df['protein'].sum()),
-                    round(today_df['carbs'].sum()),
-                    round(today_df['fats'].sum())
+                    round(recent_df['protein'].sum()),
+                    round(recent_df['carbs'].sum()),
+                    round(recent_df['fats'].sum())
                 ]
         
         user = User.query.filter_by(id=self.user_id).first()

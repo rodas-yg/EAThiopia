@@ -1,13 +1,12 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
+import { Dialog, DialogContent } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { ScrollArea } from "./ui/scroll-area";
 import { Clock, ChefHat, Plus } from "lucide-react";
 
-// --- THE FIX: Added 'nameAmharic', 'serving', and 'cuisine' to the interface ---
 export interface FoodWithRecipe {
   id?: string | number;
   name: string;
-  nameAmharic?: string; // <--- Fixed the error here
+  nameAmharic?: string; // Added to fix error
   cuisine?: string;
   calories: number;
   protein: number;
@@ -23,8 +22,8 @@ export interface FoodWithRecipe {
     ingredients?: string[];
     instructions?: string[];
   };
-  ingredients?: string[]; // Fallback for simple structure
-  instructions?: string[]; // Fallback for simple structure
+  ingredients?: string[]; // Fallback
+  instructions?: string[]; // Fallback
 }
 
 interface FoodDetailsModalProps {

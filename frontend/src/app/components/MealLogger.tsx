@@ -9,7 +9,6 @@ import { motion, AnimatePresence } from "motion/react";
 import { TibebPattern } from "./TibebPattern";
 import { FoodDetailsModal, FoodWithRecipe } from "./FoodDetailsModal";
 
-// --- DYNAMIC URL ---
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
 export interface MealEntry {
@@ -57,7 +56,6 @@ export function MealLogger({ meals, onAddMeal, onRemoveMeal }: MealLoggerProps) 
   const performSearch = async (query: string) => {
     setIsSearching(true);
     try {
-      // --- UPDATED URL ---
       const res = await fetch(`${API_URL}/api/recipes/search?query=${query}`);
       if (res.ok) {
         const data = await res.json();

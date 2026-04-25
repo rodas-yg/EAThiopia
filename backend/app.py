@@ -394,14 +394,17 @@ def get_prediction(user_id):
 @app.route('/api/ai/advice', methods=['POST'])
 def get_advice():
     data = request.get_json(force=True) 
-    user_id = data.get('userid') or data.get('user_id')
-    if not user_id: return jsonify({"error": "User ID is missing"}), 400
+    user_id_raw = data.get('userid') or data.get('user_id')
+    if not user_id_raw: return jsonify({"error": "User ID is missing"}), 400
     try:
+        user_id = int(user_id_raw)
         analysis = PandasAnalysis(user_id)
         response = AIService().advice(analysis.ai_input(), data.get('question'))
         return jsonify(response)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+#-----------------this is for deployment only-----------------
 
 @app.route('/init-db')
 def init_db():
@@ -414,8 +417,8 @@ def init_db():
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()
-    
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    app.run(host="127.0.0.1", port=5000, debug=True) #local testing
+    # port = int(os.environ.get("PORT", 5000))
+    # app.run(host="0.0.0.0", port=port, debug=False)
     
 #COOL STUFF!!

@@ -7,7 +7,7 @@ load_dotenv()
 gemini_key = os.getenv("gemini_key")
 
 if not gemini_key:
-    print("ERROR: 'gemini_key' is missing from .env file!")
+    print("ERROR: 'gemini_key' or 'GOOGLE_API_KEY' is missing from environment!")
 else:
     genai.configure(api_key=gemini_key)
 
@@ -75,7 +75,9 @@ class AIService:
                 prompt,
                 generation_config={"response_mime_type": "application/json"}
             )
-            return json.loads(response.text)
+            
+            text_response = response.text.replace("```json", "").replace("```", "").strip()
+            return json.loads(text_response)
 
         except Exception as e:
             print(f"AI GENERATION ERROR: {e}")
