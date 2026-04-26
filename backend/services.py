@@ -417,7 +417,11 @@ def predict_goal_date(user_id):
     
     slope = model.coef_[0] 
     current_weight = stats.weight
+<<<<<<< HEAD
     goal = stats.target_weight 
+=======
+    goal = stats.target_weight
+>>>>>>> 0a41bf0841e0b5352dc8a3e76af1099e3a8224e0
 
     if slope == 0:
          return {"status": "stalled", "message": "Weight is stable."}
