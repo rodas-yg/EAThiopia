@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { TibebPattern } from "./TibebPattern";
 import { FoodDetailsModal, FoodWithRecipe } from "./FoodDetailsModal";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export interface MealEntry {
   id: string | number;
