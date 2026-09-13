@@ -223,7 +223,7 @@ def _fetch_from_spoonacular_api(spoonacular_id):
 
 def format_recipe_with_servings(recipe, requested_servings):
     #couldn't get this to work :(
-    ratio = float(requested_servings) / recipe.base_servings
+    ratio = float(requested_servings) / recipe.base_servings if recipe.base_servings else 1.0
 
     adjusted_ingredients = []
     for ri in recipe.recipe_ingredients: 
@@ -238,7 +238,7 @@ def format_recipe_with_servings(recipe, requested_servings):
         "title": recipe.title,
         "instructions": recipe.instructions,
         "current_servings": requested_servings,
-        "total_calories": round(recipe.total_calories * ratio, 1),
+        "total_calories": round((recipe.total_calories or 0) * ratio, 1),
         "ingredients": adjusted_ingredients
     }
     
@@ -417,11 +417,7 @@ def predict_goal_date(user_id):
     
     slope = model.coef_[0] 
     current_weight = stats.weight
-<<<<<<< HEAD
-    goal = stats.target_weight 
-=======
     goal = stats.target_weight
->>>>>>> 0a41bf0841e0b5352dc8a3e76af1099e3a8224e0
 
     if slope == 0:
          return {"status": "stalled", "message": "Weight is stable."}

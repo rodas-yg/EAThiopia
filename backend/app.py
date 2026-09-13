@@ -340,10 +340,10 @@ def delete_all_meal_logs(user_id):
 @app.route('/api/recipes', methods=['POST'])
 def create_recipe():
     data = request.get_json() 
-    if Recipe.query.filter_by(food=data.get('food')).first():
+    if Recipe.query.filter_by(title=data.get('food')).first():
         return jsonify({"error": "Recipe already exists"}), 400
     try:
-        new_recipe = Recipe(food=data.get('food'), instructions=data.get('instructions'), base_servings=data.get('base_servings', 1))
+        new_recipe = Recipe(title=data.get('food'), instructions=data.get('instructions'), base_servings=data.get('base_servings', 1))
         db.session.add(new_recipe)
         db.session.flush() 
         for ing in data.get('ingredients', []): _link_ingredient_to_recipe(new_recipe.id, ing)
@@ -417,7 +417,7 @@ def init_db():
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()
-    app.run(host="127.0.0.1", port=5000, debug=True) #local testing
+    app.run(host="0.0.0.0", port=5000, debug=True)
     # port = int(os.environ.get("PORT", 5000))
     # app.run(host="0.0.0.0", port=port, debug=False)
     
